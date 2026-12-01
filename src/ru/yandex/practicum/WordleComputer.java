@@ -1,72 +1,72 @@
 package ru.yandex.practicum;
 
+import static ru.yandex.practicum.WordleGame.WORD_LENGTH;
+
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.NoSuchElementException;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 
 public class WordleComputer {
 
-    private static final List<Character> alphabet = "абвгдежзийклмнопрстуфхцчшщъыьэюя"
+    private static final List<Character> ALPHABET = "абвгдежзийклмнопрстуфхцчшщъыьэюя"
         .chars()
         .mapToObj(c -> (char) c)
         .toList();
 
     public static String getAdvice(Map<String, String> wordAnswer, WordleDictionary dictionary) {
-        List<Character> falseList = new ArrayList<>();
-        List<Letter> trueList = new ArrayList<>();
-        checkLetter(wordAnswer, falseList, trueList);
+        List<Character> excludedLetters = new ArrayList<>();
+        List<Letter> knownLetters = new ArrayList<>();
+        checkLetter(wordAnswer, excludedLetters, knownLetters);
         List<String> words = dictionary.getWords();
 
-        if (falseList.isEmpty() && trueList.isEmpty()) {
-            return dictionary.getRandomWordFromDictionary();
+        if (excludedLetters.isEmpty() && knownLetters.isEmpty()) {
+            String word;
+            do {
+                word = dictionary.getRandomWordFromDictionary();
+            } while (!isUniqueLetters(word));
+            return word;
         }
 
-        ArrayList<Character> characters = new ArrayList<>(alphabet);
-        characters.removeAll(falseList);
+        ArrayList<Character> characters = new ArrayList<>(ALPHABET);
+        characters.removeAll(excludedLetters);
 
-        List<List<Character>> listList = new ArrayList<>(5);
-        for (int i = 0; i < 5; i++) {
-            listList.add(new ArrayList<>(characters));
+        List<List<Character>> allowedLettersByPosition = new ArrayList<>(WORD_LENGTH);
+        for (int i = 0; i < WORD_LENGTH; i++) {
+            allowedLettersByPosition.add(new ArrayList<>(characters));
         }
 
-        List<String> doubleLettersWords = new ArrayList<>();
-
-        Iterator<String> iterator = words.iterator();
-        while (iterator.hasNext()) {
-            String next = iterator.next();
-            if (!isContainLetters(next, trueList)) {
-                iterator.remove();
+        List<String> wordsWithRepeatedLetters = new ArrayList<>();
+        excludeLetters(allowedLettersByPosition, knownLetters);
+        Pattern pattern = Pattern.compile(getPattern(allowedLettersByPosition));
+        for (String candidate : words) {
+            if (!isContainLetters(candidate, knownLetters)) {
                 continue;
             }
-            excludeLetters(listList, trueList);
-            if (next.matches(getPattern(listList))) {
-                if (!isUniqueLetters(next)) {
-                    doubleLettersWords.add(next);
+
+            if (pattern.matcher(candidate).matches()) {
+                if (!isUniqueLetters(candidate)) {
+                    wordsWithRepeatedLetters.add(candidate);
                     continue;
                 }
-                return next;
+                return candidate;
             }
         }
-        if (doubleLettersWords.isEmpty()) {
+        if (wordsWithRepeatedLetters.isEmpty()) {
             throw new NoSuchElementException("Нет подходящего слова");
         } else {
-            return doubleLettersWords.getFirst();
+            return wordsWithRepeatedLetters.getFirst();
         }
     }
 
-    private static String getPattern(List<List<Character>> listList) {
+    private static String getPattern(List<List<Character>> allowedLettersByPosition) {
         StringBuilder sb = new StringBuilder();
 
-        for (List<Character> list : listList) {
+        for (List<Character> list : allowedLettersByPosition) {
             sb.append('[');
             list.forEach(sb::append);
             sb.append(']');
@@ -78,24 +78,25 @@ public class WordleComputer {
         return str.chars().distinct().count() == str.length();
     }
 
-    private static void excludeLetters(List<List<Character>> listList, List<Letter> trueList) {
-        for (Letter letter : trueList) {
-            int truePosition = letter.getTruePosition();
-            if (truePosition != -1) {
-                listList.get(truePosition).clear();
-                listList.get(truePosition).add(letter.getLetter());
-            }
-            for (int i = 0; i < letter.length; i++) {
-                listList.get(letter.getFalsePositions()[i]).remove((Character) letter.getLetter());
+    private static void excludeLetters(List<List<Character>> allowedLettersByPosition, List<Letter> knownLetters) {
+        for (Letter letter : knownLetters) {
+            if (!letter.truePosition.isEmpty()) {
+                for (Integer i : letter.truePosition) {
+                    allowedLettersByPosition.get(i).clear();
+                    allowedLettersByPosition.get(i).add(letter.letter);
+                }
             }
 
+            for (Integer i : letter.excludedPositions) {
+                allowedLettersByPosition.get(i).remove((Character) letter.letter);
+            }
         }
     }
 
-    private static boolean isContainLetters(String word, List<Letter> trueList) {
+    private static boolean isContainLetters(String word, List<Letter> knownLetters) {
         boolean contain = true;
-        for (Letter l : trueList) {
-            if (!word.contains(String.valueOf(l.getLetter()))) {
+        for (Letter knownLetter : knownLetters) {
+            if (!word.contains(String.valueOf(knownLetter.letter))) {
                 contain = false;
                 break;
             }
@@ -103,83 +104,61 @@ public class WordleComputer {
         return contain;
     }
 
-    private static void checkLetter(Map<String, String> map, List<Character> falseSet, List<Letter> letters) {
+    private static void checkLetter(Map<String, String> map, List<Character> excludedLetters, List<Letter> letters) {
         for (Entry<String, String> entry : map.entrySet()) {
-            for (int i = 0; i < 5; i++) {
-                char charredAnswer = entry.getValue().charAt(i);
-                char charredWord = entry.getKey().charAt(i);
+            for (int i = 0; i < WORD_LENGTH; i++) {
+                char hintSymbol = entry.getValue().charAt(i);
+                char guessedLetter = entry.getKey().charAt(i);
                 Letter letter;
-                switch (charredAnswer) {
+                switch (hintSymbol) {
                     case '-':
-                        falseSet.add(charredWord);
+                        excludedLetters.add(guessedLetter);
                         break;
                     case '^':
-                        letter = getLetter(letters, charredWord);
+                        letter = getLetterOrAddNew(letters, guessedLetter);
                         letter.addFalsePosition(i);
                         break;
                     case '+':
-                        letter = getLetter(letters, charredWord);
-                        letter.setTruePosition(i);
+                        letter = getLetterOrAddNew(letters, guessedLetter);
+                        letter.addTruePosition(i);
                         break;
                     default:
-                        throw new IllegalArgumentException("Unknow symbol in answer");
+                        throw new IllegalArgumentException("Unknown symbol in answer");
                 }
-
             }
         }
     }
 
-    private static Letter getLetter(List<Letter> letters, char charredWord) {
-        return letters.stream().filter(l -> l.equalsCharacter(charredWord)).findFirst()
+    private static Letter getLetterOrAddNew(List<Letter> letters, char guessedLetters) {
+        return letters.stream().filter(l -> l.letter == guessedLetters).findFirst()
             .orElseGet(() -> {
-                Letter letter1 = new Letter(charredWord);
-                letters.add(letter1);
-                return letter1;
+                Letter newLetter = new Letter(guessedLetters);
+                letters.add(newLetter);
+                return newLetter;
             });
     }
 
     /**
-     * Класс который содержит в себе букву, верную позицию и неверные позиции.
+     * Хранит известные и исключённые позиции буквы
      */
     private static class Letter {
 
         private final char letter;
-        private int truePosition = -1;
-        private final int[] falsePositions = {-1, -1, -1, -1};
-        private int length = 0;
-
+        private final Set<Integer> truePosition;
+        private final Set<Integer> excludedPositions;
 
         public Letter(char letter) {
             this.letter = letter;
+            this.truePosition = new HashSet<>();
+            this.excludedPositions = new HashSet<>();
         }
 
         public void addFalsePosition(int i) {
-            falsePositions[length] = i;
-            length++;
+            excludedPositions.add(i);
         }
 
-        public char getLetter() {
-            return letter;
-        }
-
-        public int getTruePosition() {
-            return truePosition;
-        }
-
-        public int[] getFalsePositions() {
-            return falsePositions;
-        }
-
-        public int getLength() {
-            return length;
-        }
-
-        public void setTruePosition(int truePosition) {
-            this.truePosition = truePosition;
-        }
-
-        public boolean equalsCharacter(char c) {
-            return letter == c;
+        public void addTruePosition(int i) {
+            truePosition.add(i);
         }
     }
 }

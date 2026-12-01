@@ -1,27 +1,38 @@
 package ru.yandex.practicum;
 
-import java.io.IOException;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
+import java.io.Writer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
-import ru.yandex.practicum.exception.WordleException;
 
 public class WordleComputerTest {
 
-    private PrintWriter printWriter;
-    WordleDictionaryLoader wordleDictionaryLoader ;
-    WordleDictionary dictionary;
-    WordleGame wordleGame;
+    private final PrintWriter log = new PrintWriter(Writer.nullWriter());
 
-    public WordleComputerTest() throws IOException, WordleException {
-        this.printWriter = new PrintWriter("wordl.log", StandardCharsets.UTF_8);
-        this.wordleDictionaryLoader = new WordleDictionaryLoader(printWriter);
-        this.dictionary = wordleDictionaryLoader.getDictionary();
-        this.wordleGame = new WordleGame(dictionary, printWriter);
+    @Test
+    void getAdvice_shortDictionary_firstAdviceContainsFiveDifferentLetters() {
+        List<String> words = List.of("касса", "ветка", "спорт");
+        WordleDictionary dictionary = new WordleDictionary(log, words);
+
+        String advice = WordleComputer.getAdvice(Map.of(), dictionary);
+
+        assertTrue(words.contains(advice));
+        assertEquals(5L, advice.chars().distinct().count());
     }
 
     @Test
-    public void getAdviceWithNoWordBeFirstWordFromDictionary() throws WordleException {
+    void getAdvice_shortDictionary_adviceMatchesPreviousHintAndPreservesDictionary() {
+        List<String> originalWords = List.of("топор", "слово", "слива");
+        WordleDictionary dictionary = new WordleDictionary(log, new ArrayList<>(originalWords));
 
+        String advice = WordleComputer.getAdvice(Map.of("слово", "++-+-"), dictionary);
+
+        assertEquals("слива", advice);
+        assertEquals(originalWords, dictionary.getWords());
     }
 }

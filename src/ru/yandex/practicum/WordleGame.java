@@ -3,37 +3,23 @@ package ru.yandex.practicum;
 import java.io.PrintWriter;
 import java.util.HashMap;
 import java.util.Map;
-import ru.yandex.practicum.exception.WordleException;
 import ru.yandex.practicum.exception.WordleInvalidInputException;
-import ru.yandex.practicum.exception.WorldeTooMuchStepsException;
+import ru.yandex.practicum.exception.WordleTooMuchStepsException;
 
-/*
-в этом классе хранится словарь и состояние игры
-    текущий шаг
-    всё что пользователь вводил
-    правильный ответ
-
-в этом классе нужны методы, которые
-    проанализируют совпадение слова с ответом
-    предложат слово-подсказку с учётом всего, что вводил пользователь ранее
-
-не забудьте про специальные типы исключений для игровых и неигровых ошибок
- */
 public class WordleGame {
 
     public static final int MAX_STEPS = 6;
     public static final int WORD_LENGTH = 5;
 
-    private String answer;
+    private final String answer;
 
     private int steps;
 
-    private WordleDictionary dictionary;
+    private final WordleDictionary dictionary;
 
-    private PrintWriter printWriter;
+    private final PrintWriter printWriter;
 
-    private Map<String, String> wordAnswer;
-
+    private final Map<String, String> wordAnswer;
 
     public WordleGame(String answer, WordleDictionary dictionary, PrintWriter printWriter) {
         this.answer = answer;
@@ -45,36 +31,33 @@ public class WordleGame {
     }
 
     public WordleGame(WordleDictionary dictionary, PrintWriter printWriter) {
-        this.answer = dictionary.getRandomWordFromDictionary();
-        this.steps = 0;
-        this.dictionary = dictionary;
-        this.printWriter = printWriter;
-        this.wordAnswer = new HashMap<>();
-        printWriter.println("Создана игра. Загаданное слово: " + answer);
+        this(dictionary.getRandomWordFromDictionary(), dictionary, printWriter);
     }
 
-    public String checkAnswer(String word) throws WordleException {
+    public String checkAnswer(String word) throws WordleTooMuchStepsException, WordleInvalidInputException {
         if (steps >= MAX_STEPS) {
-            throw new WorldeTooMuchStepsException();
+            throw new WordleTooMuchStepsException();
         }
         printWriter.println("Проверяем ответ...");
-        if (!dictionary.checkWord(word)) { //если бы не нужно было "упражнение" с исключениями, то так бы и обрабатывали
-            printWriter.println("Ответ некорректен");//из-за исключений сюда не зайдем
-            throw new WordleInvalidInputException(word);
-        }
-        printWriter.println("Ответ корректен...");
-        steps++;
-
-        String checked;
+        String result;
         if (answer.equals(word)) {
-            checked = "+++++";
+            result = "+++++";
         } else {
-            checked = compareWords(answer, word);
+            dictionary.checkWord(word);
+            result = compareWords(answer, word);
+            wordAnswer.put(word, result);
         }
 
-        wordAnswer.put(word, checked);
+        steps++;
+        return result;
+    }
 
-        return checked;
+    public boolean canMakeMove() {
+        return steps < MAX_STEPS;
+    }
+
+    public int getSteps() {
+        return steps;
     }
 
     public String getAnswer() {
@@ -99,6 +82,4 @@ public class WordleGame {
         }
         return sb.toString();
     }
-
-
 }

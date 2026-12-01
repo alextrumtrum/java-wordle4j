@@ -1,6 +1,6 @@
 package ru.yandex.practicum.exception;
 
-public class WordleException extends Exception{
+public class WordleException extends Exception {
 
     public WordleException() {
     }
